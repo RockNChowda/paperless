@@ -1,0 +1,37 @@
+# Copies the images the r2d2-apps `paperless` app runs to ghcr.io/rocknchowda/paperless, by digest.
+# Every tag is a byte-identical copy of an official image (the step fails if a digest differs).
+# Run by hand: Actions -> publish -> Run workflow (after bumping a digest below).
+name: publish
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+env:
+  IMG: ghcr.io/rocknchowda/paperless
+  APP_TAG: app-3.6.2
+  APP_SRC: ghcr.io/paperless-ngx/paperless-ngx:3.6.2@sha256:c73251886e7a45378371a3995a8dd29868e2e0473b02caf8c1da40f24df52628
+  PG_SRC: docker.io/library/postgres:17-bookworm@sha256:d37cf83f425854e3332fe14def56d7f1562ee512fe7b7888b9754e3b62d32a85
+  REDIS_SRC: docker.io/library/redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Copy by digest and verify
+        run: |
+          set -eu
+          copy() {
+            docker buildx imagetools create -t "$IMG:$1" "$2"
+            got=$(docker buildx imagetools inspect "$IMG:$1" --format '{{json .Manifest.Digest}}')
+            test "$got" = "\"${2#*@}\""
+            echo "$1 $got"
+          }
+          copy "$APP_TAG" "$APP_SRC"
+          copy postgres-17 "$PG_SRC"
+          copy redis-7 "$REDIS_SRC"
